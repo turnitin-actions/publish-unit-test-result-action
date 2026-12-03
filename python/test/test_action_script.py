@@ -1057,10 +1057,10 @@ class Test(unittest.TestCase):
                 "::error file=NUnit-issue17521.xml::Error processing result file: Char 0x0 out of allowed range, line 33, column 16 (NUnit-issue17521.xml, line 33)",
                 "::error::lxml.etree.XMLSyntaxError: attributes construct error, line 5, column 109",
                 "::error file=NUnit-issue47367.xml::Error processing result file: attributes construct error, line 5, column 109 (NUnit-issue47367.xml, line 5)",
-                "::error file=NUnit-sec1752-file.xml::Error processing result file: Entity 'xxe' not defined, line 17, column 51 (NUnit-sec1752-file.xml, line 17)",
-                "::error::lxml.etree.XMLSyntaxError: Entity 'xxe' not defined, line 17, column 51",
-                "::error file=NUnit-sec1752-https.xml::Error processing result file: Entity 'xxe' not defined, line 17, column 51 (NUnit-sec1752-https.xml, line 17)",
-                "::error::lxml.etree.XMLSyntaxError: Entity 'xxe' not defined, line 17, column 51",
+                "::error file=NUnit-sec1752-file.xml::Error processing result file: DTD declarations are not allowed in test reports.",
+                "::error::ValueError: DTD declarations are not allowed in test reports.",
+                "::error file=NUnit-sec1752-https.xml::Error processing result file: DTD declarations are not allowed in test reports.",
+                "::error::ValueError: DTD declarations are not allowed in test reports.",
             ] * 2 + [
                 # these occur once, either from FILES and or from *_FILES options
                 "::error::Exception: File is empty.",

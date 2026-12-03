@@ -19,7 +19,13 @@ except ImportError:
 def xml_has_root_element(path: str, allowed_root_elements: List[str]) -> bool:
     try:
         with open(path, 'rb') as r:
-            it = etree.iterparse(r, events=['start'])
+            it = etree.iterparse(
+                r,
+                events=['start'],
+                resolve_entities=False,
+                no_network=True,
+                load_dtd=False,
+            )
             action, elem = next(it, (None, None))
             return action == 'start' and elem is not None and etree.QName(elem).localname in allowed_root_elements
     except:
@@ -149,6 +155,26 @@ def safe_parse_xml_file(path: str, parse: Callable[[str], JUnitTree]) -> JUnitTr
         return ParseError.from_exception(path, e)
 
 
+def secure_xml_parser(**kwargs):
+    """Create an XML parser that cannot resolve DTDs or external entities."""
+    return etree.XMLParser(
+        resolve_entities=False,
+        no_network=True,
+        load_dtd=False,
+        dtd_validation=False,
+        **kwargs,
+    )
+
+
+def parse_xml_file(path: str, **kwargs) -> JUnitTree:
+    """Parse an XML report without allowing DTD declarations."""
+    tree = etree.parse(path, parser=secure_xml_parser(**kwargs))
+    docinfo = getattr(tree, 'docinfo', None)
+    if docinfo is not None and docinfo.doctype:
+        raise ValueError('DTD declarations are not allowed in test reports.')
+    return tree
+
+
 def progress_safe_parse_xml_file(files: Iterable[str],
                                  parse: Callable[[str], JUnitTree],
                                  progress: Callable[[ParsedJUnitFile], ParsedJUnitFile]) -> Iterable[ParsedJUnitFile]:
@@ -157,13 +183,11 @@ def progress_safe_parse_xml_file(files: Iterable[str],
 
 def parse_junit_xml_file(path: str, large_files: bool, drop_testcases: bool) -> JUnitTree:
     if drop_testcases:
+        parse_xml_file(path, huge_tree=large_files)
         builder = DropTestCaseBuilder()
-        parser = etree.XMLParser(target=builder, encoding='utf-8', huge_tree=large_files)
+        parser = secure_xml_parser(target=builder, encoding='utf-8', huge_tree=large_files)
         return etree.parse(path, parser=parser)
-    elif large_files:
-        parser = etree.XMLParser(huge_tree=True)
-        return etree.parse(path, parser=parser)
-    return etree.parse(path)
+    return parse_xml_file(path, huge_tree=large_files)
 
 
 def parse_junit_xml_files(files: Iterable[str], large_files: bool, drop_testcases: bool,
