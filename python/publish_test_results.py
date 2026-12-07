@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import logging
 import os
@@ -40,6 +42,7 @@ def get_conclusion(parsed: ParsedUnitTestResults, fail_on_failures, fail_on_erro
 
 def get_github(auth: github.Auth,
                url: str,
+               verify: bool | str,
                retries: int,
                backoff_factor: float,
                seconds_between_requests: Optional[float],
@@ -51,6 +54,7 @@ def get_github(auth: github.Auth,
     return github.Github(auth=auth,
                          base_url=url,
                          per_page=100,
+                         verify=verify,
                          retry=retry,
                          seconds_between_requests=seconds_between_requests,
                          seconds_between_writes=seconds_between_writes)
@@ -231,9 +235,9 @@ def action_fail_required(conclusion: str, action_fail: bool, action_fail_on_inco
 
 
 def main(settings: Settings, gha: GithubAction) -> None:
-    if settings.is_fork and not settings.job_summary:
+    if settings.is_fork and not (settings.job_summary or settings.action_fail or settings.action_fail_on_inconclusive):
         gha.warning(f'This action is running on a pull_request event for a fork repository. '
-                    f'The only useful thing it can do in this situation is creating a job summary, which is disabled in settings. '
+                    f'The only useful thing it can do in this situation is creating a job summary, or fail the action based on the test results, all of which is disabled in settings. '
                     f'To fully run the action on fork repository pull requests, see '
                     f'https://github.com/EnricoMi/publish-unit-test-result-action/blob/{__version__}/README.md#support-fork-repositories-and-dependabot-branches')
         return
@@ -257,16 +261,19 @@ def main(settings: Settings, gha: GithubAction) -> None:
     # derive check run conclusion from files
     conclusion = get_conclusion(parsed, fail_on_failures=settings.fail_on_failures, fail_on_errors=settings.fail_on_errors)
 
-    # publish the delta stats
-    backoff_factor = max(settings.seconds_between_github_reads, settings.seconds_between_github_writes)
-    gh = get_github(auth=github.Auth.Token(settings.token),
-                    url=settings.api_url,
-                    retries=settings.api_retries,
-                    backoff_factor=backoff_factor,
-                    seconds_between_requests=settings.seconds_between_github_reads,
-                    seconds_between_writes=settings.seconds_between_github_writes,
-                    secondary_rate_wait=settings.secondary_rate_limit_wait_seconds)
-    Publisher(settings, gh, gha).publish(stats, results.case_results, conclusion)
+    # No need to run this if we are not going to publish anything (due to restricted permission on a fork and publish settings)
+    if not settings.is_fork or settings.job_summary:
+        # publish the delta stats
+        backoff_factor = max(settings.seconds_between_github_reads, settings.seconds_between_github_writes)
+        gh = get_github(auth=github.Auth.Token(settings.token),
+                        url=settings.api_url,
+                        retries=settings.api_retries,
+                        verify=settings.ssl_verify,
+                        backoff_factor=backoff_factor,
+                        seconds_between_requests=settings.seconds_between_github_reads,
+                        seconds_between_writes=settings.seconds_between_github_writes,
+                        secondary_rate_wait=settings.secondary_rate_limit_wait_seconds)
+        Publisher(settings, gh, gha).publish(stats, results.case_results, conclusion)
 
     if action_fail_required(conclusion, settings.action_fail, settings.action_fail_on_inconclusive):
         status = f"{conclusion} / inconclusive" if conclusion == "neutral" else conclusion
@@ -409,6 +416,11 @@ def get_settings(options: dict, gha: GithubAction) -> Settings:
 
     api_url = options.get('GITHUB_API_URL') or github.Consts.DEFAULT_BASE_URL
     graphql_url = options.get('GITHUB_GRAPHQL_URL') or f'{github.Consts.DEFAULT_BASE_URL}/graphql'
+    ssl_verify_str = get_var('SSL_VERIFY', options) or 'True'
+    if ssl_verify_str.lower() in ['true', 'false']:
+        ssl_verify = ssl_verify_str.lower() == 'true'
+    else:
+        ssl_verify = ssl_verify_str
     test_changes_limit = get_var('TEST_CHANGES_LIMIT', options) or '10'
     check_var_condition(test_changes_limit.isnumeric(), f'TEST_CHANGES_LIMIT must be a positive integer or 0: {test_changes_limit}')
 
@@ -448,9 +460,9 @@ def get_settings(options: dict, gha: GithubAction) -> Settings:
 
     settings = Settings(
         token=get_var('GITHUB_TOKEN', options),
-        actor=get_var('GITHUB_TOKEN_ACTOR', options) or 'github-actions',
         api_url=api_url,
         graphql_url=graphql_url,
+        ssl_verify=ssl_verify,
         api_retries=int(retries),
         event=event,
         event_file=event_file,

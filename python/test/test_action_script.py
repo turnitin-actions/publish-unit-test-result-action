@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import io
 import json
 import os
@@ -160,10 +162,10 @@ class Test(unittest.TestCase):
 
     @staticmethod
     def get_settings(token='token',
-                     actor='actor',
                      api_url='http://github.api.url/',
                      graphql_url='http://github.graphql.url/',
                      retries=2,
+                     ssl_verify: bool | str=True,
                      event={},
                      event_file=None,
                      event_name='event name',
@@ -206,10 +208,10 @@ class Test(unittest.TestCase):
                      search_pull_requests=False) -> Settings:
         return Settings(
             token=token,
-            actor=actor,
             api_url=api_url,
             graphql_url=graphql_url,
             api_retries=retries,
+            ssl_verify=ssl_verify,
             event=event.copy(),
             event_file=event_file,
             event_name=event_name,
@@ -278,10 +280,6 @@ class Test(unittest.TestCase):
         self.do_test_get_settings(GITHUB_TOKEN='token-two', expected=self.get_settings(token='token-two'))
         # see test_get_settings_missing_github_vars
 
-    def test_get_settings_github_token_actor(self):
-        self.do_test_get_settings(GITHUB_TOKEN_ACTOR='other-actor', expected=self.get_settings(actor='other-actor'))
-        self.do_test_get_settings(GITHUB_TOKEN_ACTOR=None, expected=self.get_settings(actor='github-actions'))
-
     def test_get_settings_github_api_url(self):
         self.do_test_get_settings(GITHUB_API_URL='https://api.github.onpremise.com', expected=self.get_settings(api_url='https://api.github.onpremise.com'))
         self.do_test_get_settings(GITHUB_API_URL=None, expected=self.get_settings(api_url='https://api.github.com'))
@@ -301,6 +299,16 @@ class Test(unittest.TestCase):
                 with self.assertRaises(RuntimeError) as re:
                     self.do_test_get_settings(GITHUB_RETRIES=retries, expected=None)
                 self.assertIn(f'GITHUB_RETRIES must be a positive integer or 0: {retries}', re.exception.args)
+
+    def test_get_settings_github_ssl_verify(self):
+        self.do_test_get_settings(SSL_VERIFY='true', expected=self.get_settings(ssl_verify=True))
+        self.do_test_get_settings(SSL_VERIFY='True', expected=self.get_settings(ssl_verify=True))
+        self.do_test_get_settings(SSL_VERIFY='TrUe', expected=self.get_settings(ssl_verify=True))
+        self.do_test_get_settings(SSL_VERIFY='false', expected=self.get_settings(ssl_verify=False))
+        self.do_test_get_settings(SSL_VERIFY='False', expected=self.get_settings(ssl_verify=False))
+        self.do_test_get_settings(SSL_VERIFY='FaLsE', expected=self.get_settings(ssl_verify=False))
+        self.do_test_get_settings(SSL_VERIFY='/path/to/cert', expected=self.get_settings(ssl_verify='/path/to/cert'))
+        self.do_test_get_settings(SSL_VERIFY=None, expected=self.get_settings(ssl_verify=True))
 
     def test_get_settings_any_files(self):
         for files in [None, 'file']:
@@ -666,7 +674,6 @@ class Test(unittest.TestCase):
                 TEST_CHANGES_LIMIT='10',  # not an int
                 CHECK_NAME='check name',  # defaults to 'Test Results'
                 GITHUB_TOKEN='token',
-                GITHUB_TOKEN_ACTOR='actor',
                 GITHUB_REPOSITORY='repo',
                 COMMIT='commit',  # defaults to get_commit_sha(event, event_name)
                 FILES='all-files',
@@ -996,15 +1003,15 @@ class Test(unittest.TestCase):
                 print(call.args[0])
 
             self.assertEqual(17, len(l.info.call_args_list))
-            self.assertTrue(any([call.args[0].startswith(f"Reading files {prettify_glob_pattern(settings.files_glob)} (76 files, ") for call in l.info.call_args_list]))
-            self.assertTrue(any([call.args[0].startswith(f'Reading JUnit XML files {prettify_glob_pattern(settings.junit_files_glob)} (28 files, ') for call in l.info.call_args_list]))
+            self.assertTrue(any([call.args[0].startswith(f"Reading files {prettify_glob_pattern(settings.files_glob)} (78 files, ") for call in l.info.call_args_list]))
+            self.assertTrue(any([call.args[0].startswith(f'Reading JUnit XML files {prettify_glob_pattern(settings.junit_files_glob)} (29 files, ') for call in l.info.call_args_list]))
             self.assertTrue(any([call.args[0].startswith(f'Reading NUnit XML files {prettify_glob_pattern(settings.nunit_files_glob)} (24 files, ') for call in l.info.call_args_list]))
             self.assertTrue(any([call.args[0].startswith(f'Reading XUnit XML files {prettify_glob_pattern(settings.xunit_files_glob)} (8 files, ') for call in l.info.call_args_list]))
-            self.assertTrue(any([call.args[0].startswith(f'Reading TRX files {prettify_glob_pattern(settings.trx_files_glob)} (9 files, ') for call in l.info.call_args_list]))
-            self.assertTrue(any([call.args[0].startswith(f'Detected 27 JUnit XML files (') for call in l.info.call_args_list]))
+            self.assertTrue(any([call.args[0].startswith(f'Reading TRX files {prettify_glob_pattern(settings.trx_files_glob)} (10 files, ') for call in l.info.call_args_list]))
+            self.assertTrue(any([call.args[0].startswith(f'Detected 28 JUnit XML files (') for call in l.info.call_args_list]))
             self.assertTrue(any([call.args[0].startswith(f'Detected 24 NUnit XML files (') for call in l.info.call_args_list]))
             self.assertTrue(any([call.args[0].startswith(f'Detected 8 XUnit XML files (') for call in l.info.call_args_list]))
-            self.assertTrue(any([call.args[0].startswith(f'Detected 9 TRX files (') for call in l.info.call_args_list]))
+            self.assertTrue(any([call.args[0].startswith(f'Detected 10 TRX files (') for call in l.info.call_args_list]))
             self.assertTrue(any([call.args[0].startswith(f'Detected 1 Dart JSON file (') for call in l.info.call_args_list]))
             self.assertTrue(any([call.args[0].startswith(f'Detected 1 Mocha JSON file (') for call in l.info.call_args_list]))
             self.assertTrue(any([call.args[0].startswith(f'Detected 4 unsupported files (') for call in l.info.call_args_list]))
@@ -1013,7 +1020,7 @@ class Test(unittest.TestCase):
             self.assertTrue(any([call.args[0].endswith(f'python{os.sep}test{os.sep}files{os.sep}junit-xml{os.sep}non-junit.xml') for call in l.info.call_args_list]))
             self.assertTrue(any([call.args[0].endswith(f'python{os.sep}test{os.sep}files{os.sep}json{os.sep}non-json.json') for call in l.info.call_args_list]))
             self.assertTrue(any([call.args[0].endswith(f'python{os.sep}test{os.sep}files{os.sep}json{os.sep}malformed-json.json') for call in l.info.call_args_list]))
-            self.assertTrue(any([call.args[0].startswith(f'Finished reading 145 files in ') for call in l.info.call_args_list]))
+            self.assertTrue(any([call.args[0].startswith(f'Finished reading 149 files in ') for call in l.info.call_args_list]))
 
             for call in l.debug.call_args_list:
                 print(call.args[0])
@@ -1033,28 +1040,29 @@ class Test(unittest.TestCase):
 
         self.assertEqual([], gha.method_calls)
 
-        self.assertEqual(145, actual.files)
+        self.assertEqual(149, actual.files)
         self.assertEqual(17, len(actual.errors))
-        self.assertEqual(731, actual.suites)
-        self.assertEqual(4109, actual.suite_tests)
+        self.assertEqual(735, actual.suites)
+        self.assertEqual(4117, actual.suite_tests)
         self.assertEqual(214, actual.suite_skipped)
-        self.assertEqual(450, actual.suite_failures)
+        self.assertEqual(452, actual.suite_failures)
         self.assertEqual(21, actual.suite_errors)
-        self.assertEqual(7956, actual.suite_time)
+        self.assertEqual(7959, actual.suite_time)
         self.assertEqual(0, len(actual.suite_details))
-        self.assertEqual(4085, len(actual.cases))
+        self.assertEqual(4093, len(actual.cases))
         self.assertEqual('commit', actual.commit)
 
         with io.StringIO() as string:
             gha = GithubAction(file=string)
             with mock.patch('publish.github_action.logger') as m:
                 log_parse_errors(actual.errors, gha)
+            is_windows = sys.platform == 'win32'
             expected = [
                 # these occur twice, once from FILES and once from *_FILES options
                 "::error::lxml.etree.XMLSyntaxError: Premature end of data in tag skipped line 9, line 11, column 22",
                 "::error file=corrupt-xml.xml::Error processing result file: Premature end of data in tag skipped line 9, line 11, column 22 (corrupt-xml.xml, line 11)",
-                "::error::lxml.etree.XMLSyntaxError: Char 0x0 out of allowed range, line 33, column 16",
-                "::error file=NUnit-issue17521.xml::Error processing result file: Char 0x0 out of allowed range, line 33, column 16 (NUnit-issue17521.xml, line 33)",
+                "::error::lxml.etree.XMLSyntaxError: " + ("Char 0x0 out of allowed range, line 33, column 16" if is_windows else "Invalid character: Char 0x0 out of allowed range"),
+                "::error file=NUnit-issue17521.xml::Error processing result file: " + ("Char 0x0 out of allowed range, line 33, column 16 (NUnit-issue17521.xml, line 33)" if is_windows else "Invalid character: Char 0x0 out of allowed range"),
                 "::error::lxml.etree.XMLSyntaxError: attributes construct error, line 5, column 109",
                 "::error file=NUnit-issue47367.xml::Error processing result file: attributes construct error, line 5, column 109 (NUnit-issue47367.xml, line 5)",
                 "::error file=NUnit-sec1752-file.xml::Error processing result file: Entity 'xxe' not defined, line 17, column 51 (NUnit-sec1752-file.xml, line 17)",
@@ -1101,7 +1109,7 @@ class Test(unittest.TestCase):
                                              **options)
                 actual = parse_files(settings, gha)
 
-                self.assertEqual(363, len(actual.suite_details))
+                self.assertEqual(365, len(actual.suite_details))
 
     def test_parse_files_no_matches(self):
         gha = mock.MagicMock()
@@ -1188,10 +1196,10 @@ class Test(unittest.TestCase):
 
                 # Publisher.publish is expected to have been called with these arguments
                 results, cases, conclusion = m.call_args_list[0].args
-                self.assertEqual(145, results.files)
-                self.assertEqual(731, results.suites)
-                self.assertEqual(731, len(results.suite_details))
-                self.assertEqual(1811, len(cases))
+                self.assertEqual(149, results.files)
+                self.assertEqual(735, results.suites)
+                self.assertEqual(735, len(results.suite_details))
+                self.assertEqual(1820, len(cases))
                 self.assertEqual('failure', conclusion)
 
     def test_main_fork_pr_check_wo_summary(self):
@@ -1221,8 +1229,8 @@ class Test(unittest.TestCase):
 
             gha.warning.assert_has_calls([
                 mock.call('This action is running on a pull_request event for a fork repository. '
-                          'The only useful thing it can do in this situation is creating a job summary, '
-                          'which is disabled in settings. To fully run the action on fork repository pull requests, '
+                          'The only useful thing it can do in this situation is creating a job summary, or fail the action based on the test results, '
+                          'all of which is disabled in settings. To fully run the action on fork repository pull requests, '
                           f'see https://github.com/EnricoMi/publish-unit-test-result-action/blob/{__version__}'
                           '/README.md#support-fork-repositories-and-dependabot-branches'),
                 mock.call('At least one of the FILES, JUNIT_FILES, NUNIT_FILES, XUNIT_FILES, '

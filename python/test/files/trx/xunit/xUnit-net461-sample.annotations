@@ -7,9 +7,9 @@
     'output': {
       'title': '3 fail, 1 skipped, 2 pass in 0s',
       'summary':
-        '6 tests\u2002\u2003\u20032 :white_check_mark:\u2003\u20030s '
-        ':stopwatch:\n1 suites\u2003\u20031 :zzz:\n1 files\u2004\u2002\u2003\u2003'
-        '3 :x:\n\nResults for commit commit s.\n\n'
+        '6 tests\u2002\u2003\u20032 ✅\u2003\u20030s ⏱️\n1 suites\u2003\u20031 '
+        '💤\n1 files\u2004\u2002\u2003\u20033 ❌\n\nResults for commit commit '
+        's.\n\n'
         '[test-results]:data:application/gzip;base64,H4sIAAAAAAAC/02MOw6AIBAFr'
         '0KoLfwkFl7GEJS4UcEsUBnv7spH6N7MZufmCo7V8ol1DePWg/th8SgcGE3YEtLBfacx79'
         'l6KUn0RexwpecolICDxPCLFdFgCqLXuffNOhe51AJXscB1S5rzBEeQFrOb4M8LVJ41VN0'
@@ -29,7 +29,8 @@
             'SampleProject.xUnit.TestServiceTests.TestTheory(Boolean expected) '
             'in '
             'C:\\Dev\\LiquidTestReports\\test\\SampleProject\\SampleProject.Tests.xUn'
-            'it\\TestServiceTests.cs:line 29'
+            'it\\TestServiceTests.cs:line 29\nRunning SampleProject.Tests.xUnit '
+            'tests'
         },
         {
           'path': 'SampleProject.xUnit.TestServiceTests',
@@ -42,7 +43,8 @@
             'Assert.True() Failure\r\nExpected: True\r\nActual:   False   at '
             'SampleProject.xUnit.TestServiceTests.FailTest() in '
             'C:\\Dev\\LiquidTestReports\\test\\SampleProject\\SampleProject.Tests.xUn'
-            'it\\TestServiceTests.cs:line 65'
+            'it\\TestServiceTests.cs:line 65\nRunning SampleProject.Tests.xUnit '
+            'tests\r\nThis test will fail'
         },
         {
           'path': 'SampleProject.xUnit.TestServiceTests',
@@ -58,7 +60,8 @@
             'ce.cs:line 19\r\n   at '
             'SampleProject.xUnit.TestServiceTests.TestThrowingException() in '
             'C:\\Dev\\LiquidTestReports\\test\\SampleProject\\SampleProject.Tests.xUn'
-            'it\\TestServiceTests.cs:line 54'
+            'it\\TestServiceTests.cs:line 54\nRunning SampleProject.Tests.xUnit '
+            'tests'
         },
         {
           'path': '.github',

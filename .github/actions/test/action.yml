@@ -19,16 +19,16 @@ runs:
         sudo apt-get update
         sudo apt-get install language-pack-en language-pack-de
       shell: bash
-  
+
     - name: Setup Python
       if: inputs.python-version != 'installed'
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
       with:
         python-version: ${{ inputs.python-version }}
-  
+
     - name: Checkout
-      uses: actions/checkout@v4
-  
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
     - name: Detect OS
       id: os
       env:
@@ -47,9 +47,9 @@ runs:
         esac
         echo "date=$(date +%Y%m%d 2> /dev/null || true)" >> $GITHUB_OUTPUT
       shell: bash
-  
+
     - name: Cache PIP Packages
-      uses: actions/cache@v4
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       id: cache
       if: github.event_name != 'schedule'
       with:
@@ -59,7 +59,7 @@ runs:
           ${{ inputs.os }}-pip-test-${{ inputs.python-version }}-${{ hashFiles('**/requirements.txt', '**/constraints.txt') }}-
           ${{ inputs.os }}-pip-test-${{ inputs.python-version }}-
           ${{ inputs.os }}-pip-test-
-  
+
     - name: Install Python dependencies
       run: |
         python -m venv "$RUNNER_TEMP/venv"
@@ -78,9 +78,19 @@ runs:
         python -m pip cache list || true
 
         # install dependencies
-        python_minor_version="$(python -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
-        python -m pip install --force -r python/requirements-$python_minor_version.txt
-        python -m pip install --force -r python/test/requirements.txt -c python/test/constraints.txt
+        PYTHON_VERSION="$(python -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
+        if [[ "$PYTHON_VERSION" == "3.7" ]]; then
+          DEPENDENCIES_VERSION=3.7
+        elif [[ "$PYTHON_VERSION" == "3.8" ]]; then
+          DEPENDENCIES_VERSION=3.8
+        elif [[ "$PYTHON_VERSION" == "3.9" ]]; then
+          DEPENDENCIES_VERSION=3.9
+        elif [[ "$PYTHON_VERSION" == "3.10" ]]; then
+          DEPENDENCIES_VERSION=3.10
+        else
+          DEPENDENCIES_VERSION=post-3.10
+        fi
+        python -m pip install --force -r python/requirements-$DEPENDENCIES_VERSION.txt
 
         # inspect pip cache
         python -m pip freeze | sort
@@ -93,15 +103,18 @@ runs:
           echo "Dependency whl files have been built"
           exit 1
         fi
+
+        # install test dependencies, which we do not require to not build whl files
+        python -m pip install --force -r python/test/requirements.txt -c python/test/constraints.txt
       shell: bash
-  
+
     - name: Update expectation files
       id: changes
       continue-on-error: true
       run: |
         python/test/files/update_expectations.sh
         git status
-  
+
         if ! git diff --exit-code || [[ $(git ls-files -o --exclude-standard | wc -l) -gt 0 ]]
         then
           # we only upload the changed files if we can find zip
@@ -114,12 +127,16 @@ runs:
       shell: bash
     - name: Upload changed expectation files
       if: steps.changes.outcome == 'failure'
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: Changed expectations (python-${{ inputs.python-version }}, ${{ inputs.os }})
         path: changed-expectations.zip
         if-no-files-found: error
-  
+    - name: Restore changed expectation files
+      if: steps.changes.outcome == 'failure'
+      run: git restore .
+      shell: bash
+
     - name: PyTest
       env:
         PYTHONPATH: ..
@@ -127,7 +144,7 @@ runs:
         cd python/test
         python -m pytest --capture=tee-sys --continue-on-collection-errors --junit-xml ../../test-results/pytest.xml
       shell: bash
-  
+
     - name: PyTest (EST)
       env:
         TZ: US/Eastern
@@ -137,7 +154,7 @@ runs:
         cd python/test
         python -m pytest --capture=tee-sys --continue-on-collection-errors --junit-xml ../../test-results/pytest-est.xml
       shell: bash
-  
+
     - name: PyTest (CET)
       env:
         TZ: Europe/Berlin
@@ -147,10 +164,10 @@ runs:
         cd python/test
         python -m pytest --capture=tee-sys --continue-on-collection-errors --junit-xml ../../test-results/pytest-cet.xml
       shell: bash
-  
+
     - name: Upload Test Results
-      if: always()
-      uses: actions/upload-artifact@v4
+      if: (!cancelled())
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: Test Results (python-${{ inputs.python-version }}, ${{ inputs.os }})
         path: |

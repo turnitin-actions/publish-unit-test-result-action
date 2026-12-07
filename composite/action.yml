@@ -8,12 +8,16 @@ inputs:
     default: ${{ github.token }}
     required: false
   github_token_actor:
-    description: 'The name of the GitHub app that owns the GitHub API Access Token (see github_token). Used to identify pull request comments created by this action during earlier runs. Has to be set when `github_token` is set to a GitHub app installation token (other than GitHub actions). Otherwise, existing comments will not be updated, but new comments created. Note: this does not change the bot name of the pull request comments. Defaults to "github-actions".'
-    default: 'github-actions'
+    description: '[deprecated] This is not needed any more as this is detected automatically.'
+    deprecationMessage: 'This is not needed any more as this is detected automatically.'
     required: false
   github_retries:
     description: 'Requests to the GitHub API are retried this number of times. The value must be a positive integer or zero.'
     default: '10'
+    required: false
+  ssl_verify:
+    description: 'Either "true" or "false", in which case it controls whether to verify the Github server’s TLS certificate, or a string, in which case it must be a path to a CA bundle to use. Default is "true".'
+    default: true
     required: false
   commit:
     description: 'Commit SHA to which test results are published. Only needed if the value of GITHUB_SHA does not work for you.'
@@ -46,15 +50,19 @@ inputs:
     required: false
   junit_files:
     description: 'Deprecated, use "files" option instead.'
+    deprecationMessage: 'Use "files" option instead.'
     required: false
   nunit_files:
     description: 'Deprecated, use "files" option instead.'
+    deprecationMessage: 'Use "files" option instead.'
     required: false
   xunit_files:
     description: 'Deprecated, use "files" option instead.'
+    deprecationMessage: 'Use "files" option instead.'
     required: false
   trx_files:
     description: 'Deprecated, use "files" option instead.'
+    deprecationMessage: 'Use "files" option instead.'
     required: false
   time_unit:
     description: 'Time values in the test result files have this unit. Supports "seconds" and "milliseconds".'
@@ -182,70 +190,59 @@ runs:
         echo "Python that creates venv: $PYTHON_BIN"
         echo "PYTHON_BIN=$PYTHON_BIN" >> "$GITHUB_ENV"
 
-        PYTHON_VERSION="$($PYTHON_BIN -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
-        if [[ "$PYTHON_VERSION" == "3.7" ]]
-        then
+        PYTHON_VERSION="$("$PYTHON_BIN" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
+        if [[ "$PYTHON_VERSION" == "3.7" ]]; then
           echo "DEPENDENCIES_VERSION=3.7" >> "$GITHUB_ENV"
+        elif [[ "$PYTHON_VERSION" == "3.8" ]]; then
+          echo "DEPENDENCIES_VERSION=3.8" >> "$GITHUB_ENV"
+        elif [[ "$PYTHON_VERSION" == "3.9" ]]; then
+          echo "DEPENDENCIES_VERSION=3.9" >> "$GITHUB_ENV"
+        elif [[ "$PYTHON_VERSION" == "3.10" ]]; then
+          echo "DEPENDENCIES_VERSION=3.10" >> "$GITHUB_ENV"
         else
-          echo "DEPENDENCIES_VERSION=post-3.7" >> "$GITHUB_ENV"
+          echo "DEPENDENCIES_VERSION=post-3.10" >> "$GITHUB_ENV"
         fi
         echo "version=$PYTHON_VERSION" >> "$GITHUB_OUTPUT"
 
         echo '::endgroup::'
       shell: bash
 
-    - name: Detect OS
-      id: os
-      run: |
-        # Detect OS
-        case "$RUNNER_OS" in
-          Linux*)
-            echo "pip-cache=~/.cache/pip" >> "$GITHUB_OUTPUT"
-            ;;
-          macOS*)
-            echo "pip-cache=~/Library/Caches/pip" >> "$GITHUB_OUTPUT"
-            ;;
-          Windows*)
-            echo "pip-cache=~\\AppData\\Local\\pip\\Cache" >> "$GITHUB_OUTPUT"
-            echo "pip-options=--user" >> "$GITHUB_OUTPUT"
-            ;;
-        esac
-      shell: bash
-
     - name: Restore PIP packages cache
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       id: cache
       continue-on-error: true
       with:
-        path: ${{ steps.os.outputs.pip-cache }}
-        key: enricomi-publish-action-${{ runner.os }}-${{ runner.arch }}-pip-${{ steps.python.outputs.version }}-e594996205319a7990b3a4ec677d10a3
+        path: .enricomi-publish-action-pip
+        key: enricomi-publish-action-pip-${{ runner.os }}-${{ runner.arch }}-${{ steps.python.outputs.version }}-37ecc3c630595669a3eb4452b7c1fdde
 
     - name: Create virtualenv
       id: venv
       continue-on-error: true
-      env:
-        PIP_OPTIONS: ${{ steps.os.outputs.pip-options }}
       run: |
         # Create virtualenv
         echo '::group::Create virtualenv'
 
+        PIP_OPTIONS=""
+        # set extra pip option for Windows
+        if [[ "$RUNNER_OS" == Windows* ]]; then PIP_OPTIONS="--user"; fi
+
         echo "Python that creates venv: $PYTHON_BIN"
 
         echo "Creating virtual environment"
-        if ! "$PYTHON_BIN" -m virtualenv enricomi-publish-action-venv && ! "$PYTHON_BIN" -m venv enricomi-publish-action-venv
+        if ! "$PYTHON_BIN" -m virtualenv .enricomi-publish-action-venv && ! "$PYTHON_BIN" -m venv .enricomi-publish-action-venv
         then
           echo "Looks like there is neither virtualenv nor venv package installed"
-          if ! "$PYTHON_BIN" -m pip install $PIP_OPTIONS virtualenv && [ -n "$PIP_OPTIONS" ]
+          if ! "$PYTHON_BIN" -m pip --cache-dir .enricomi-publish-action-pip install $PIP_OPTIONS virtualenv && [ -n "$PIP_OPTIONS" ]
           then
             echo "Installing virtualenv package with PIP options '$PIP_OPTIONS' failed, now trying without"
-            if ! "$PYTHON_BIN" -m pip install virtualenv
+            if ! "$PYTHON_BIN" -m pip --cache-dir .enricomi-publish-action-pip install virtualenv
             then
               echo "::error::Installing virtualenv package failed"
               exit 1
             fi
           fi
 
-          if ! "$PYTHON_BIN" -m virtualenv enricomi-publish-action-venv
+          if ! "$PYTHON_BIN" -m virtualenv .enricomi-publish-action-venv
           then
             echo "::error::Cannot create venv after installing virtualenv package"
             exit 1
@@ -255,9 +252,9 @@ runs:
         echo "Finding Python interpreter in venv"
         case "$RUNNER_OS" in
           Linux*|macOS*)
-            PYTHON_VENV="enricomi-publish-action-venv/bin/python";;
+            PYTHON_VENV=".enricomi-publish-action-venv/bin/python";;
           Windows*)
-            PYTHON_VENV="enricomi-publish-action-venv\\Scripts\\python";;
+            PYTHON_VENV=".enricomi-publish-action-venv\\Scripts\\python";;
         esac
         PYTHON_VENV="$("$PYTHON_VENV" -c 'import sys; print(sys.executable)')"
         echo "Python in venv: $PYTHON_VENV"
@@ -270,7 +267,7 @@ runs:
       run: |
         # Install Python dependencies
         echo '::group::Install Python dependencies'
-        "$PYTHON_VENV" -m pip install -r "$GITHUB_ACTION_PATH/../python/requirements-$DEPENDENCIES_VERSION.txt"
+        "$PYTHON_VENV" -m pip --cache-dir .enricomi-publish-action-pip install -r "$GITHUB_ACTION_PATH/../python/requirements-$DEPENDENCIES_VERSION.txt"
         echo '::endgroup::'
       shell: bash
 
@@ -283,8 +280,8 @@ runs:
         echo '::endgroup::'
       env:
         GITHUB_TOKEN: ${{ inputs.github_token }}
-        GITHUB_TOKEN_ACTOR: ${{ inputs.github_token_actor }}
         GITHUB_RETRIES: ${{ inputs.github_retries }}
+        SSL_VERIFY: ${{ inputs.ssl_verify }}
         COMMIT: ${{ inputs.commit }}
         CHECK_NAME: ${{ inputs.check_name }}
         COMMENT_TITLE: ${{ inputs.comment_title }}
@@ -328,11 +325,11 @@ runs:
       shell: bash
 
     - name: Save PIP packages cache
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       if: ( success() || failure() ) && ! steps.cache.outputs.cache-hit
       continue-on-error: true
       with:
-        path: ${{ steps.os.outputs.pip-cache }}
+        path: .enricomi-publish-action-pip
         key: ${{ steps.cache.outputs.cache-primary-key }}
 
 branding:
