@@ -3,7 +3,8 @@ from typing import Iterable, Callable
 
 from lxml import etree
 
-from publish.junit import JUnitTree, ParsedJUnitFile, progress_safe_parse_xml_file, xml_has_root_element
+from publish.junit import JUnitTree, ParsedJUnitFile, parse_xml_file, progress_safe_parse_xml_file, \
+    xml_has_root_element
 
 with (pathlib.Path(__file__).resolve().parent / 'xslt' / 'nunit3-to-junit.xslt').open('r', encoding='utf-8') as r:
     transform_nunit_to_junit = etree.XSLT(etree.parse(r), regexp=False, access_control=etree.XSLTAccessControl.DENY_ALL)
@@ -14,11 +15,7 @@ def is_nunit(path: str) -> bool:
 
 
 def parse_nunit_file(path: str, large_files: bool) -> JUnitTree:
-    if large_files:
-        parser = etree.XMLParser(huge_tree=True)
-        nunit = etree.parse(path, parser=parser)
-    else:
-        nunit = etree.parse(path)
+    nunit = parse_xml_file(path, huge_tree=large_files)
     return transform_nunit_to_junit(nunit)
 
 

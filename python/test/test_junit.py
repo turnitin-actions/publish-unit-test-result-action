@@ -306,6 +306,40 @@ class TestJunit(unittest.TestCase, JUnitXmlParseTest):
                 cases=[]
             ))
 
+    def test_external_entities_are_not_resolved(self):
+        marker = 'XXE_FILE_CONTENT_MARKER'
+        with tempfile.TemporaryDirectory() as directory:
+            secret_path = pathlib.Path(directory) / 'secret.txt'
+            secret_path.write_text(marker, encoding='utf-8')
+            report_path = pathlib.Path(directory) / 'report.xml'
+            report_path.write_text(
+                f'''<!DOCTYPE testsuite [
+<!ENTITY xxe SYSTEM "{secret_path.as_uri()}">
+]>
+<testsuite name="suite">
+  <testcase name="case"><system-out>&xxe;</system-out></testcase>
+</testsuite>''',
+                encoding='utf-8',
+            )
+
+            for large_files, drop_testcases in [
+                (False, False),
+                (True, False),
+                (False, True),
+                (True, True),
+            ]:
+                with self.subTest(large_files=large_files, drop_testcases=drop_testcases):
+                    result = list(
+                        parse_junit_xml_files(
+                            [str(report_path)],
+                            large_files,
+                            drop_testcases,
+                        )
+                    )[0][1]
+                    self.assertIsInstance(result, ParseError)
+                    self.assertIn('DTD declarations are not allowed', result.message)
+                    self.assertNotIn(marker, result.message)
+
     # tests https://github.com/weiwei/junitparser/issues/64
     def test_junitparser_locale(self):
         junit = JUnitXml.fromfile(str(test_files_path / 'pytest' / 'junit.spark.integration.1.xml'))
